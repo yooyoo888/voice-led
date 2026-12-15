@@ -1,0 +1,9 @@
+# torch 要先裝，並使用支援 RTX 50 系列的 CUDA 12.8 版本：
+# pip install torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu128
+torch==2.8.0
+torchaudio==2.8.0
+funasr==1.4.29
+huggingface_hub
+opencc-python-reimplemented==0.1.7
+requests
+numpy
