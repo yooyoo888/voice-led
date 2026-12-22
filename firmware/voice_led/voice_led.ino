@@ -15,7 +15,8 @@
 #define LED_PIN      48       // 板載 WS2812：MINI-1 板是 48，WROOM-1 板是 38
 #define NUM_LEDS     1        // 外接燈條時改成燈的數量
 
-#define I2S_WS       15       // 麥克風接腳沿用原專案
+// INMP441 麥克風：VDD 接 3.3V、GND 接 GND、L/R 接 GND（輸出在左聲道）
+#define I2S_WS       15
 #define I2S_SD       13
 #define I2S_SCK      14
 
@@ -23,7 +24,10 @@
 #define SAMPLE_RATE     16000
 #define RECORD_SECONDS  5
 #define CHUNK_SAMPLES   512
-#define MIC_SHIFT       14    // 32-bit 轉 16-bit 的位移。16 = 不放大，14 = 放大 4 倍
+// INMP441 的 24-bit 資料放在 32-bit 的高位。右移 16 = 不放大，每少 1 放大 2 倍。
+// 舊版錄音的人聲峰值約 -38 dBFS，右移 12（放大 16 倍）後約 -14 dBFS，還有約 13 dB 餘裕
+// 錄音破音就加大，太小聲就減小
+#define MIC_SHIFT       12
 
 // ---------- 通訊設定 ----------
 #define SERVER_PORT        5000
@@ -49,6 +53,7 @@ WiFiClient client;
 uint8_t frame[FRAME_SIZE];
 uint32_t samplesSent = 0;
 uint32_t waitStart = 0;
+int16_t micPeak = 0;          // 這次錄音的最大音量，印在序列埠方便檢查收音
 
 // ==================== LED ====================
 
@@ -157,6 +162,7 @@ bool startRecording() {
   i2s_start(I2S_NUM_0);
   for (int i = 0; i < 20; i++) readMic(discard);   // 丟掉殘留資料與麥克風啟動雜音
   samplesSent = 0;
+  micPeak = 0;
   return true;
 }
 
@@ -179,6 +185,9 @@ State doRecord() {
     return ST_FAIL;
   }
   count = min((uint32_t)count, total - samplesSent);
+  for (size_t i = 0; i < count; i++) {
+    micPeak = max(micPeak, (int16_t)(pcm[i] == -32768 ? 32767 : abs(pcm[i])));
+  }
   if (client.write((uint8_t *)pcm, count * 2) != count * 2) {
     Serial.println("Send failed");
     return ST_FAIL;
@@ -187,7 +196,9 @@ State doRecord() {
   if (samplesSent < total) return ST_RECORD;
 
   i2s_stop(I2S_NUM_0);
-  Serial.println("Recording done, waiting for result...");
+  // 峰值參考：0 = 麥克風沒資料（檢查接線與 L/R），低於 300 = 太小聲，32767 = 破音
+  Serial.printf("Recording done, peak = %d (%.0f dBFS), waiting for result...\n",
+                micPeak, 20 * log10f(max((int)micPeak, 1) / 32768.0f));
   showColor(CRGB::Blue, 20);            // 暗藍燈 = PC 處理中
   waitStart = millis();
   return ST_WAIT;

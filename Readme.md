@@ -64,11 +64,24 @@ python test_commands.py                  # 35 句語意測試
 2. 用 Arduino IDE 開啟 `voice_led.ino`，開發板選 ESP32S3 Dev Module，需要 FastLED 函式庫。
 3. 燒錄後開啟序列埠監控視窗（115200）。
 
-| 腳位 | 用途 |
+| INMP441 | ESP32-S3 |
 |---|---|
-| GPIO 15 / 13 / 14 | I2S 麥克風 WS / SD / SCK |
-| GPIO 48 | 板載 WS2812（WROOM-1 板改成 38） |
-| GPIO 0 | BOOT 鍵 |
+| VDD | 3.3V（不要接 5V） |
+| GND | GND |
+| L/R | GND（輸出在左聲道） |
+| WS | GPIO 15 |
+| SCK | GPIO 14 |
+| SD | GPIO 13 |
+
+其他腳位：GPIO 48 是板載 WS2812（WROOM-1 板改成 38），GPIO 0 是 BOOT 鍵。
+
+每次錄音後，序列埠會印出音量峰值，可以用來檢查收音：
+
+| peak | 意思 | 處理方式 |
+|---|---|---|
+| 0 | 沒收到聲音資料 | 檢查接線；L/R 要接 GND |
+| 低於約 300 | 太小聲 | 靠近一點說話，或把 `MIC_SHIFT` 減 1（放大 2 倍） |
+| 32767 | 破音 | 把 `MIC_SHIFT` 加 1 |
 
 | 燈號 | 意思 |
 |---|---|
