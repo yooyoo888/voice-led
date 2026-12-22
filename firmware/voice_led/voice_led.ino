@@ -1,4 +1,4 @@
-// 語音語意控制 LED (ESP32-S3)
+// 語音語意控制 LED（ESP32 / ESP32-S3，依 Arduino IDE 選的開發板自動切換腳位）
 // 按 BOOT 鍵 -> 錄 5 秒並即時傳給 PC -> 收到 8 bytes LED 指令 -> 改變燈光
 //
 // 狀態機：IDLE -> RECORD -> WAIT -> APPLY -> IDLE
@@ -12,13 +12,34 @@
 
 // ---------- 硬體設定 ----------
 #define BUTTON_PIN   0        // 板上的 BOOT 鍵，按下為 LOW
-#define LED_PIN      48       // 板載 WS2812：MINI-1 板是 48，WROOM-1 板是 38
-#define NUM_LEDS     1        // 外接燈條時改成燈的數量
 
 // INMP441 麥克風：VDD 接 3.3V、GND 接 GND、L/R 接 GND（輸出在左聲道）
 #define I2S_WS       15
-#define I2S_SD       13
 #define I2S_SCK      14
+
+// LED 種類：LED_WS2812（燈條或單顆 WS2812）或 LED_RGB（一般四腳 RGB LED，接三支腳）
+#define LED_WS2812   1
+#define LED_RGB      2
+
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+  // ESP32-S3：使用板載 WS2812
+  #define I2S_SD     13
+  #define LED_TYPE   LED_WS2812
+  #define LED_PIN    48       // MINI-1 板是 48，WROOM-1 板是 38
+  #define NUM_LEDS   1
+#else
+  // ESP32（WROOM-32）：沒有板載彩色 LED，要外接
+  #define I2S_SD     32
+  #define LED_TYPE   LED_WS2812
+  #define LED_PIN    4        // WS2812 的 DIN
+  #define NUM_LEDS   8        // 燈條的燈數；設得比實際多沒關係
+#endif
+
+// LED_TYPE 改成 LED_RGB 時使用。每支腳串一顆約 220Ω 電阻
+#define RGB_PIN_R    25
+#define RGB_PIN_G    26
+#define RGB_PIN_B    27
+#define RGB_COMMON_ANODE 0    // 共陽極（長腳接 3.3V）設 1，共陰極（長腳接 GND）設 0
 
 // ---------- 錄音設定 ----------
 #define SAMPLE_RATE     16000
@@ -57,10 +78,44 @@ int16_t micPeak = 0;          // 這次錄音的最大音量，印在序列埠�
 
 // ==================== LED ====================
 
-void showColor(CRGB color, uint8_t brightness) {
-  fill_solid(leds, NUM_LEDS, color);
+void setupLed() {
+#if LED_TYPE == LED_RGB
+  const uint8_t pins[3] = { RGB_PIN_R, RGB_PIN_G, RGB_PIN_B };
+  for (uint8_t i = 0; i < 3; i++) {
+  #if ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcAttach(pins[i], 5000, 8);       // Arduino ESP32 3.x 的寫法
+  #else
+    ledcSetup(i, 5000, 8);              // Arduino ESP32 2.x 的寫法，通道 0-2
+    ledcAttachPin(pins[i], i);
+  #endif
+  }
+#else
+  FastLED.addLeds<WS2812, LED_PIN, GRB>(leds, NUM_LEDS);
+#endif
+}
+
+// 把 leds[] 的內容以指定亮度輸出到實際的 LED
+void outputLeds(uint8_t brightness) {
+#if LED_TYPE == LED_RGB
+  const uint8_t pins[3] = { RGB_PIN_R, RGB_PIN_G, RGB_PIN_B };
+  for (uint8_t i = 0; i < 3; i++) {
+    uint8_t duty = scale8(leds[0][i], brightness);
+    if (RGB_COMMON_ANODE) duty = 255 - duty;
+  #if ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcWrite(pins[i], duty);
+  #else
+    ledcWrite(i, duty);
+  #endif
+  }
+#else
   FastLED.setBrightness(brightness);
   FastLED.show();
+#endif
+}
+
+void showColor(CRGB color, uint8_t brightness) {
+  fill_solid(leds, NUM_LEDS, color);
+  outputLeds(brightness);
 }
 
 // 依照目前的燈光狀態畫出一格動畫，要一直重複呼叫
@@ -82,8 +137,7 @@ void updateLed() {
     }
     case RAINBOW:
       fill_rainbow(leds, NUM_LEDS, phase * 256 / led.periodMs, 256 / NUM_LEDS);
-      FastLED.setBrightness(led.brightness);
-      FastLED.show();
+      outputLeds(led.brightness);
       break;
     default:
       showColor(led.color, led.brightness);
@@ -247,7 +301,7 @@ State doFail() {
 void setup() {
   Serial.begin(115200);
   pinMode(BUTTON_PIN, INPUT_PULLUP);
-  FastLED.addLeds<WS2812, LED_PIN, GRB>(leds, NUM_LEDS);
+  setupLed();
   showColor(CRGB::Black, 0);
   setupMic();
 

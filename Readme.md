@@ -1,6 +1,6 @@
 # 語音語意控制 LED
 
-對 ESP32-S3 說話，PC 上的本地模型聽懂意思後，決定 LED 的顏色、亮度和效果。
+對 ESP32（WROOM-32）或 ESP32-S3 說話，PC 上的本地模型聽懂意思後，決定 LED 的顏色、亮度和效果。
 模型下載完成後，語音和文字都只在自己的電腦上處理。
 
 ```
@@ -12,7 +12,7 @@ WS2812 改變 ←──────────8 bytes LED 指令─────
 
 - PC 端已用合成語音和模擬的 ESP32 測過完整流程。韌體編譯通過，但**還沒在板子上實測**。
 - 沒有板子也能測：照「PC 端」安裝後，用 `main.py --text` 試各種說法。
-- 有板子請優先確認：LED 是否會亮（腳位 48 或 38）、`server/record.wav` 聽起來是否清楚、辨識出的文字是否正確。
+- 有板子請優先確認：LED 是否會亮、序列埠印出的音量峰值、`server/record.wav` 聽起來是否清楚、辨識出的文字是否正確。
 - 回報問題時請附上：你說的話、伺服器印出的「語音內容」和「語意判斷」，以及 ESP32 序列埠的訊息。
 
 需要的環境：Windows 的 WSL（Ubuntu）或 Linux、conda、[Ollama](https://ollama.com)，以及約 10 GB 硬碟空間。
@@ -61,25 +61,36 @@ python test_commands.py                  # 35 句語意測試
 ## ESP32 端
 
 1. 把 `firmware/voice_led/secrets.h.example` 複製成 `secrets.h`，填入 WiFi 帳密和 PC 的 IP。
-2. 用 Arduino IDE 開啟 `voice_led.ino`，開發板選 ESP32S3 Dev Module，需要 FastLED 函式庫。
+2. 用 Arduino IDE 開啟 `voice_led.ino`，需要 FastLED 函式庫。開發板依晶片選擇，程式會自動套用對應的腳位：
+   - ESP32-WROOM-32：**ESP32 Dev Module**
+   - ESP32-S3：**ESP32S3 Dev Module**
 3. 燒錄後開啟序列埠監控視窗（115200）。
 
-| INMP441 | ESP32-S3 |
-|---|---|
-| VDD | 3.3V（不要接 5V） |
-| GND | GND |
-| L/R | GND（輸出在左聲道） |
-| WS | GPIO 15 |
-| SCK | GPIO 14 |
-| SD | GPIO 13 |
+### 接線
 
-其他腳位：GPIO 48 是板載 WS2812（WROOM-1 板改成 38），GPIO 0 是 BOOT 鍵。
+| INMP441 | ESP32（WROOM-32） | ESP32-S3 |
+|---|---|---|
+| VDD | 3.3V（不要接 5V） | 3.3V |
+| GND | GND | GND |
+| L/R | GND（輸出在左聲道） | GND |
+| WS | GPIO 15 | GPIO 15 |
+| SCK | GPIO 14 | GPIO 14 |
+| SD | **GPIO 32** | GPIO 13 |
+
+LED：
+
+- **ESP32-S3**：使用板載 WS2812（GPIO 48；WROOM-1 板把 `LED_PIN` 改成 38），不用接線。
+- **ESP32（WROOM-32）**：沒有板載彩色 LED，要外接一種：
+  - **WS2812 燈條（預設）**：DIN 接 GPIO 4，5V 接 VIN（或 5V），GND 接 GND。燈數在 `NUM_LEDS` 設定，預設 8。
+  - **一般四腳 RGB LED**：把 `#else` 區塊裡的 `LED_TYPE` 改成 `LED_RGB`。R、G、B 各串一顆約 220Ω 電阻後接 GPIO 25、26、27。長腳接 GND 是共陰極；若長腳要接 3.3V（共陽極），把 `RGB_COMMON_ANODE` 改成 1。
+
+GPIO 0 是板上的 BOOT 鍵，兩種板子都一樣。
 
 每次錄音後，序列埠會印出音量峰值，可以用來檢查收音：
 
 | peak | 意思 | 處理方式 |
 |---|---|---|
-| 0 | 沒收到聲音資料 | 檢查接線；L/R 要接 GND |
+| 0 | 沒收到聲音資料 | 檢查接線，L/R 要接 GND。仍是 0 時，把 `setupMic()` 裡的 `I2S_CHANNEL_FMT_ONLY_LEFT` 改成 `ONLY_RIGHT` |
 | 低於約 300 | 太小聲 | 靠近一點說話，或把 `MIC_SHIFT` 減 1（放大 2 倍） |
 | 32767 | 破音 | 把 `MIC_SHIFT` 加 1 |
 
