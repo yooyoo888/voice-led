@@ -25,7 +25,7 @@
   // ESP32-S3：使用板載 WS2812
   #define I2S_SD     13
   #define LED_TYPE   LED_WS2812
-  #define LED_PIN    48       // MINI-1 板是 48，WROOM-1 板是 38
+  #define LED_PIN    38       // DevKitC-1（WROOM-1 模組）是 38；MINI-1 板改成 48
   #define NUM_LEDS   1
 #else
   // ESP32（WROOM-32）：沒有板載彩色 LED，要外接

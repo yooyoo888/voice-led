@@ -75,11 +75,11 @@ python test_commands.py                  # 35 句語意測試
 | L/R | GND（輸出在左聲道） | GND |
 | WS | GPIO 15 | GPIO 15 |
 | SCK | GPIO 14 | GPIO 14 |
-| SD | **GPIO 32** | GPIO 13 |
+| SD | **GPIO 32** | **GPIO 13**（S3 沒有可用的 GPIO 32） |
 
 LED：
 
-- **ESP32-S3**：使用板載 WS2812（GPIO 48；WROOM-1 板把 `LED_PIN` 改成 38），不用接線。
+- **ESP32-S3**：使用板載 WS2812，不用接線。預設是 DevKitC-1（WROOM-1 模組）的 GPIO 38；MINI-1 板要把 `LED_PIN` 改成 48。
 - **ESP32（WROOM-32）**：沒有板載彩色 LED，要外接一種：
   - **WS2812 燈條（預設）**：DIN 接 GPIO 4，5V 接 VIN（或 5V），GND 接 GND。燈數在 `NUM_LEDS` 設定，預設 8。
   - **一般四腳 RGB LED**：把 `#else` 區塊裡的 `LED_TYPE` 改成 `LED_RGB`。R、G、B 各串一顆約 220Ω 電阻後接 GPIO 25、26、27。長腳接 GND 是共陰極；若長腳要接 3.3V（共陽極），把 `RGB_COMMON_ANODE` 改成 1。
